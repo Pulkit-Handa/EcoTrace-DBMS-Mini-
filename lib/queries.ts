@@ -361,7 +361,10 @@ export async function createEmission(input: {
   valueKgco2: number;
   description: string | null;
 }): Promise<{ record_id: number; recorded_at: string }> {
-  const row = await one<{ record_id: number; recorded_at: Date }>(
+  // mysql2 returns an OkPacket (not a row array) for INSERTs, so `one()` above
+  // would yield no row. Execute the insert, then read LAST_INSERT_ID() — the
+  // same pattern used by insertVendorReportLink — and fetch the timestamp.
+  await query(
     `INSERT INTO emission_records
         (dept_id, user_id, scope, value_kgco2, description)
      VALUES (?, ?, ?, ?, ?)`,
@@ -374,10 +377,18 @@ export async function createEmission(input: {
     ],
   );
 
+  const idRow = await one<{ insertId: number }>('SELECT LAST_INSERT_ID() AS insertId');
+  const record_id = idRow?.insertId ?? 0;
+  if (!record_id) throw new Error('Emission insert returned no row');
+
+  const row = await one<{ recorded_at: Date }>(
+    'SELECT recorded_at FROM emission_records WHERE record_id = ?',
+    [record_id],
+  );
   if (!row) throw new Error('Emission insert returned no row');
 
   return {
-    record_id: row.record_id,
+    record_id,
     recorded_at: row.recorded_at.toISOString(),
   };
 }

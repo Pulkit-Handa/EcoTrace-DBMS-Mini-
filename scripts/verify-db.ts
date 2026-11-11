@@ -143,7 +143,12 @@ async function main() {
   console.log('════════════════════════════════════════════════════\n');
 }
 
-main().catch((error) => {
-  console.error('\nVerification failed:', error);
-  process.exitCode = 1;
-});
+main()
+  .catch((error) => {
+    console.error('\nVerification failed:', error);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    // Close the pool so the script exits instead of idling on open handles.
+    await getPool().end().catch(() => undefined);
+  });

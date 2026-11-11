@@ -9,7 +9,7 @@
 
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { Client } from 'pg';
+import { createConnection } from 'mysql2/promise';
 import { MongoClient, ObjectId } from 'mongodb';
 
 const ROOT = process.cwd();
@@ -98,19 +98,19 @@ async function login(email, password) {
 }
 
 async function cleanup() {
-  const pg = new Client({ connectionString: process.env.POSTGRES_URL });
-  await pg.connect();
+  const conn = await createConnection(process.env.MYSQL_URL);
   try {
-    await pg.query(`DELETE FROM emission_records WHERE description = ANY($1)`, [
+    await conn.query(
+      `DELETE FROM emission_records WHERE description IN (?, ?)`,
       [SMOKE_DESCRIPTION, SMOKE_BOB_DESCRIPTION],
-    ]);
+    );
     if (uploadedReportId) {
-      await pg.query(`DELETE FROM vendor_reports WHERE report_id = $1`, [
+      await conn.query(`DELETE FROM vendor_reports WHERE report_id = ?`, [
         uploadedReportId,
       ]);
     }
   } finally {
-    await pg.end();
+    await conn.end().catch(() => undefined);
   }
 
   if (uploadedMongoId) {
@@ -318,17 +318,19 @@ async function main() {
   uploadedMongoId = upload.json?.mongo_doc_id ?? null;
 
   if (uploadedReportId && uploadedMongoId) {
-    const pg = new Client({ connectionString: process.env.POSTGRES_URL });
-    await pg.connect();
-    const bridge = await pg.query(
-      `SELECT report_id, mongo_doc_id FROM vendor_reports WHERE report_id = $1`,
-      [uploadedReportId],
-    );
-    await pg.end();
-    check(
-      'SQL bridge row points to the MongoDB document',
-      bridge.rows[0]?.mongo_doc_id === uploadedMongoId,
-    );
+    const conn = await createConnection(process.env.MYSQL_URL);
+    try {
+      const [rows] = await conn.query(
+        `SELECT report_id, mongo_doc_id FROM vendor_reports WHERE report_id = ?`,
+        [uploadedReportId],
+      );
+      check(
+        'SQL bridge row points to the MongoDB document',
+        rows[0]?.mongo_doc_id === uploadedMongoId,
+      );
+    } finally {
+      await conn.end().catch(() => undefined);
+    }
   }
 
   const uploadSearch = await request('/api/search', {

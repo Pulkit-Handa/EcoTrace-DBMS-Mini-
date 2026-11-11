@@ -21,5 +21,11 @@ export default async function ReportsPage() {
 
   const bundle = await getReportBundle(departmentId, scopeLabel, 1000);
 
-  return <ReportsClient session={session} bundle={bundle} />;
+  return (
+    <ReportsClient
+      session={session}
+      bundle={bundle}
+      departmentId={departmentId}
+    />
+  );
 }

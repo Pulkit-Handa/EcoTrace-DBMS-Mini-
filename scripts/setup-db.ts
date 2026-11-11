@@ -234,7 +234,12 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error('\nSetup failed:', error);
-  process.exitCode = 1;
-});
+main()
+  .catch((error) => {
+    console.error('\nSetup failed:', error);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    // Close the pool so the script exits instead of idling on open handles.
+    await getPool().end().catch(() => undefined);
+  });
